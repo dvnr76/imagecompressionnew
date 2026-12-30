@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebP Converter</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #667085; --line: #e3e6ea;
+    --accent: #2563eb; --accent-soft: #e8efff; --good: #15803d; --bad: #b42318;
+  }
+  * { box-sizing: border-box; }
+  /* Monospace "terminal" look, using fonts already on the computer (nothing downloaded). */
+  :root { --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+  body { margin: 0; font: 13px/1.5 var(--mono); letter-spacing: -0.01em; background: var(--bg); color: var(--text); }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h1::before { content: "> "; color: var(--accent); }
+  h1::after { content: "_"; color: var(--accent); margin-left: 2px; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { h1::after { animation: none; } }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+
+  .modes { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .mode { flex: 1 1 240px; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 12px 14px; cursor: pointer; font: inherit; color: inherit; }
+  .mode b { display: block; font-size: 13.5px; }
+  .mode span { color: var(--muted); font-size: 12px; }
+  .mode[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 14px 18px; }
+  .settings[hidden] { display: none; }
+  label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  label.f .row { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  input[type=number], select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; width: 100%; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  input[type=color] { width: 40px; height: 30px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: #fff; }
+  .check { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--text) !important; font-size: 12.5px !important; padding-top: 18px; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  #drop { border: 2px dashed #c5cbd3; border-radius: 12px; padding: 34px 20px; text-align: center; background: #fff; cursor: pointer; transition: .15s; }
+  #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop b { font-size: 14px; }
+  #drop p { margin: 6px 0 0; color: var(--muted); }
+
+  .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 12px; }
+  .bar[hidden] { display: none; }
+  .bar .summary { flex: 1; color: var(--muted); min-width: 200px; }
+  .bar .summary strong { color: var(--text); }
+  button.btn { font: inherit; border: 1px solid var(--line); background: #fff; padding: 7px 14px; border-radius: 8px; cursor: pointer; color: var(--text); }
+  button.btn:hover:not(:disabled) { border-color: #b8bec7; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4fd8; }
+  button:disabled { opacity: .5; cursor: default; }
+  .zipname { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; }
+  .zipname input { font: inherit; border: 0; padding: 7px 0 7px 10px; width: 170px; outline: none; background: transparent; }
+  .zipname span { color: var(--muted); padding: 0 10px 0 2px; }
+  .zipname:focus-within { border-color: var(--accent); }
+  .zipname.invalid { border-color: var(--bad); box-shadow: 0 0 0 3px #fee4e2; }
+  .ziperr { color: var(--bad); font-size: 12px; width: 100%; text-align: right; }
+  .progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 14px; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pic { position: relative; aspect-ratio: 1; background: repeating-conic-gradient(#eef0f3 0 25%, #fff 0 50%) 0 0 / 16px 16px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+  .pic img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; }
+  .pic .tag { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+  .pic .wait { color: var(--muted); font-size: 12px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stats { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stats .save { color: var(--good); font-weight: 600; }
+  .stats .err { color: var(--bad); }
+  .warn { color: #b54708; }
+  a.dl { flex: none; text-decoration: none; font-size: 12.5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line); color: var(--text); }
+  a.dl:hover { border-color: var(--accent); color: var(--accent); }
+  .spin { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: s .8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+
+  #zoom { position: fixed; inset: 0; background: rgba(15,17,20,.85); display: none; align-items: center; justify-content: center; gap: 16px; padding: 24px; z-index: 10; cursor: zoom-out; flex-wrap: wrap; }
+  #zoom.on { display: flex; }
+  #zoom figure { margin: 0; text-align: center; color: #fff; font-size: 12.5px; }
+  #zoom img { max-width: 44vw; max-height: 80vh; background: #fff; border-radius: 6px; image-rendering: auto; }
+  .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
+
+  /* ---- stages: setup ⇄ converting ⇄ done ---- */
+  .collapse { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows .35s ease, opacity .25s ease, margin .35s ease; }
+  .collapse > .inner { overflow: hidden; min-height: 0; }
+  body.processing #setup { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+  body.processing #bar, body.processing #rename { display: none; }
+
+  /* ---- bulk rename (step pipeline) ---- */
+  #rename { margin: 0 0 14px; padding: 0; }
+  #rename[hidden] { display: none; }
+  #rename summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 10px; }
+  #rename summary::-webkit-details-marker { display: none; }
+  #rename summary::before { content: "▸"; color: var(--accent); transition: transform .2s; }
+  #rename[open] summary::before { transform: rotate(90deg); }
+  #rename summary .hint { color: var(--muted); font-weight: 400; font-size: 12px; }
+  #rename summary .hint.pending { color: #b54708; }
+  #rename .rn-body { padding: 0 16px 16px; }
+  .rn-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .rn-top .lbl { color: var(--muted); font-size: 12px; }
+  .rn-top select { width: auto; }
+  .rules { display: flex; flex-direction: column; gap: 6px; }
+  .rule { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; flex-wrap: wrap; }
+  .rule .no { color: var(--accent); font-weight: 700; width: 20px; text-align: right; flex: none; }
+  .rule select.type { width: 210px; flex: none; font-weight: 600; }
+  .rule .params { display: flex; gap: 8px; align-items: center; flex: 1; flex-wrap: wrap; min-width: 200px; }
+  .rule .params input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; min-width: 120px; flex: 1; background: #fff; }
+  .rule .params input[type=text].short { flex: 0 0 90px; min-width: 0; }
+  .rule .params input[type=number] { width: 72px; }
+  .rule .params select { width: auto; }
+  .rule .params label { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+  .rule .params label input { accent-color: var(--accent); }
+  .rule .params .txt { color: var(--muted); font-size: 12px; }
+  .rule .params input.bad { border-color: var(--bad); }
+  .rule .acts { display: flex; gap: 2px; flex: none; margin-left: auto; }
+  .rule .acts button { font: inherit; border: 1px solid transparent; background: none; border-radius: 6px; padding: 2px 7px; cursor: pointer; color: var(--muted); }
+  .rule .acts button:hover:not(:disabled) { border-color: var(--line); background: #fff; color: var(--text); }
+  .rule .acts button.del:hover { color: var(--bad); }
+  .rule .acts button:disabled { opacity: .3; }
+  .rules-empty { color: var(--muted); font-size: 12px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; text-align: center; }
+  .tokens { display: flex; gap: 4px; flex-wrap: wrap; width: 100%; }
+  .tokens button { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: #fff; cursor: pointer; color: var(--accent); }
+  .tokens button:hover { border-color: var(--accent); }
+  .rn-add { margin-top: 8px; }
+  .rn-preview { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .rn-preview .head { display: flex; justify-content: space-between; gap: 8px; padding: 7px 12px; background: var(--bg); font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .rn-preview .head label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .rn-preview .rows { max-height: 260px; overflow: auto; font-size: 12px; }
+  .rn-preview .ln { display: grid; grid-template-columns: 1fr 18px 1fr; gap: 6px; padding: 3px 12px; white-space: nowrap; }
+  .rn-preview .ln:nth-child(even) { background: #fafbfc; }
+  .rn-preview .ln > span { overflow: hidden; text-overflow: ellipsis; }
+  .rn-preview .ln .old { color: var(--muted); }
+  .rn-preview .ln .arrow { color: var(--line); text-align: center; }
+  .rn-preview .ln.chg .arrow { color: var(--accent); }
+  .rn-preview .ln.chg .new { font-weight: 600; }
+  .rn-preview .ln.dup .new { color: #b54708; }
+  .rn-preview .more { color: var(--muted); padding: 6px 12px; }
+  .rn-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .rn-foot .msg { font-size: 12px; color: var(--muted); flex: 1; min-width: 200px; }
+  .rn-foot .msg.warn { color: #b54708; }
+  .rn-foot .msg.ok { color: var(--good); }
+  .rn-foot .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .name.editable { cursor: text; border-radius: 4px; }
+  .name.editable:hover { background: var(--accent-soft); }
+  .name .pen { color: var(--muted); font-weight: 400; margin-left: 4px; opacity: 0; }
+  .name.editable:hover .pen { opacity: 1; }
+  .name-edit { font: inherit; font-weight: 600; width: 100%; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; outline: none; }
+  .was { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .custom-tag { color: var(--accent); font-size: 11px; font-weight: 400; margin-left: 4px; }
+  @media (max-width: 680px) { .rule select.type { width: 100%; } }
+  #drop { transition: padding .25s, background .15s, border-color .15s; }
+  body.has-items #drop { padding: 14px 20px; }
+  body.has-items #drop p { display: none; }
+
+  #status { position: sticky; top: 10px; z-index: 5; display: none; margin-bottom: 16px; box-shadow: 0 8px 24px rgba(16,24,40,.08); }
+  body.processing #status { display: block; animation: drop-in .35s ease; }
+  @keyframes drop-in { from { opacity: 0; transform: translateY(-8px); } }
+  .st-top { display: flex; align-items: center; gap: 16px; }
+  .st-main { flex: 1; min-width: 0; }
+  .st-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .st-count { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
+  .st-count small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .st-pct { color: var(--accent); font-weight: 700; }
+  .st-file { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-file::before { content: "$ "; color: var(--accent); }
+  .st-bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 12px 0 10px; }
+  .st-bar i { display: block; height: 100%; width: 0; border-radius: 6px; transition: width .3s ease;
+    background: repeating-linear-gradient(-45deg, var(--accent) 0 10px, #3b82f6 10px 20px); background-size: 28px 28px; animation: stripes 1s linear infinite; }
+  @keyframes stripes { to { background-position: 28px 0; } }
+  .st-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .st-grid div { background: var(--bg); border-radius: 8px; padding: 7px 10px; }
+  .st-grid span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .st-grid b { font-size: 14px; }
+  .st-prev { display: flex; gap: 6px; flex: none; }
+  .st-prev img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+  .st-prev img:not([src]) { visibility: hidden; }
+  #stop { flex: none; align-self: flex-start; }
+  #stop:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+  @media (max-width: 680px) { .st-prev { display: none; } .st-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .done-note { width: 100%; color: var(--good); font-weight: 600; }
+  .done-note[hidden] { display: none; }
+  .item.fresh { animation: pop .4s ease; }
+  @keyframes pop { from { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>WebP Converter</h1>
+  <p class="sub">Make images much smaller and keep them clear. Everything runs on this computer, and nothing is uploaded to the internet.</p>
+
+  <section class="panel" id="status" aria-live="polite">
+    <div class="st-top">
+      <div class="st-main">
+        <div class="st-head">
+          <div class="st-count"><span id="st-done">0</span><small> / <span id="st-total">0</span> converted</small></div>
+          <div class="st-pct" id="st-pct">0%</div>
+        </div>
+        <div class="st-file" id="st-file">starting…</div>
+      </div>
+      <div class="st-prev" title="Latest result"><img id="st-in" alt="Latest original"><img id="st-out" alt="Latest WebP"></div>
+      <button class="btn" id="stop" title="Stop after the current image. You can continue later.">■ Stop</button>
+    </div>
+    <div class="st-bar"><i id="st-bar"></i></div>
+    <div class="st-grid">
+      <div><span>Speed</span><b id="st-speed">–</b></div>
+      <div><span>Time left</span><b id="st-eta">–</b></div>
+      <div><span>Saved so far</span><b id="st-saved">–</b></div>
+      <div><span>Issues</span><b id="st-issues">0</b></div>
+    </div>
+  </section>
+
+  <div class="collapse" id="setup"><div class="inner">
+  <section class="panel">
+    <div class="modes">
+      <button class="mode" data-mode="face" aria-pressed="true">
+        <b>Passport photo (face-aware)</b>
+        <span>Crops around the face, cleans the background and keeps the face sharp. Gives tiny files.</span>
+      </button>
+      <button class="mode" data-mode="general" aria-pressed="false">
+        <b>Any image</b>
+        <span>Keeps the whole picture and its proportions. Converts it to an efficient WebP.</span>
+      </button>
+    </div>
+
+    <div class="settings" id="set-face">
+      <label class="f">Max file size (KB)<input type="number" id="f-kb" value="5" min="1" max="500" step="1"></label>
+      <label class="f">Output size (px, square)<input type="number" id="f-size" value="250" min="64" max="1024" step="10"></label>
+      <label class="f">Framing<span class="row"><input type="range" id="f-zoom" min="1.6" max="3.4" step="0.1" value="2.3"><output id="f-zoom-o">2.3</output></span></label>
+      <label class="f">Clothing smoothing
+        <select id="f-smooth"><option value="0">Off</option><option value="1">Light</option><option value="2">Medium</option><option value="3" selected>Strong (smallest files)</option></select>
+      </label>
+      <label class="f check"><input type="checkbox" id="f-removebg" checked> Replace background</label>
+      <label class="f">Background colour<span class="row"><input type="color" id="f-bg" value="#ffffff"><span id="f-bg-o">#ffffff</span></span></label>
+      <label class="f check"><input type="checkbox" id="f-sharpen"> Sharpen face slightly</label>
+    </div>
+
+    <div class="settings" id="set-general" hidden>
+      <label class="f">Size control
+        <select id="g-ctl"><option value="quality" selected>Fixed quality</option><option value="kb">Target file size</option></select>
+      </label>
+      <label class="f" id="g-q-wrap">Quality<span class="row"><input type="range" id="g-q" min="40" max="95" step="1" value="80"><output id="g-q-o">80</output></span></label>
+      <label class="f" id="g-kb-wrap" hidden>Max file size (KB)<input type="number" id="g-kb" value="150" min="5" max="20000" step="5"></label>
+      <label class="f">Longest side (px, 0 = keep)<input type="number" id="g-max" value="2000" min="0" max="8000" step="100"></label>
+    </div>
+  </section>
+
+  <div id="drop" tabindex="0" role="button" aria-label="Choose images">
+    <b id="drop-title">Drop images here, or click to choose</b>
+    <p>JPG, PNG, WebP, AVIF, TIFF or GIF. Many files at once is fine.</p>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+  </div>
+  </div></div>
+
+  <div class="bar" id="bar" hidden>
+    <div class="done-note" id="done-note" hidden></div>
+    <div class="summary" id="summary"></div>
+    <button class="btn primary" id="resume" hidden>Continue converting</button>
+    <button class="btn" id="redo" title="Convert every image again with the current settings">Re-convert with these settings</button>
+    <button class="btn" id="clear">Clear</button>
+    <label class="zipname" id="zipname-wrap" title="Name of the zip file to download">
+      <input type="text" id="zipname" placeholder="Zip file name" aria-label="Zip file name" maxlength="100" autocomplete="off"><span>.zip</span>
+    </label>
+    <button class="btn primary" id="zip" disabled>Download all (.zip)</button>
+    <div class="ziperr" id="ziperr" hidden>Enter a name for the zip file first.</div>
+  </div>
+
+  <details class="panel" id="rename" hidden>
+    <summary>✎ Rename files <span class="hint" id="rn-hint">Rename every output file at once</span></summary>
+    <div class="rn-body">
+      <div class="rn-top">
+        <span class="lbl">Start from a preset:</span>
+        <select id="rn-preset">
+          <option value="">Choose…</option>
+          <option value="rollOnly">Roll number only  (126001-ADDANKI KARTHIKEYA → 126001)</option>
+          <option value="nameOnly">Name only, Title Case  (→ Addanki Karthikeya)</option>
+          <option value="rollName">ROLL_NAME  (→ 126001_ADDANKI_KARTHIKEYA)</option>
+          <option value="clean">Clean separators  (spaces, - and _ → _)</option>
+          <option value="numbered">Numbered  (→ 001_126001-ADDANKI KARTHIKEYA)</option>
+        </select>
+        <span class="lbl">Steps run in order, top to bottom.</span>
+      </div>
+      <div class="rules" id="rules"></div>
+      <button class="btn rn-add" id="rn-add">＋ Add step</button>
+      <div class="rn-preview">
+        <div class="head"><span id="rn-count"></span><label><input type="checkbox" id="rn-only"> Show only names that change</label></div>
+        <div class="rows" id="rn-rows"></div>
+      </div>
+      <div class="rn-foot">
+        <span class="msg" id="rn-msg"></span>
+        <span class="btns">
+          <button class="btn" id="rn-clear-custom" hidden>Undo single-file renames</button>
+          <button class="btn" id="rn-discard" hidden>Discard changes</button>
+          <button class="btn" id="rn-reset">Remove all steps</button>
+          <button class="btn primary" id="rn-apply" disabled>Apply names</button>
+        </span>
+      </div>
+    </div>
+  </details>
+
+  <div id="list"></div>
+  <p class="foot">Click any picture to compare the original and the result at full size. Click a file name to rename just that file.</p>
+</main>
+
+<div id="zoom"><figure><img id="z-a" alt=""><figcaption id="z-a-c">Original</figcaption></figure><figure><img id="z-b" alt=""><figcaption id="z-b-c">WebP</figcaption></figure></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const items = [];          // { id, file, el, out?, outUrl?, inUrl, info?, error? }
+let mode = 'face', busy = false, uid = 0;
+let stopping = false, controller = null;
+const job = { start: 0, base: 0, times: [] };   // for speed / time-left
+
+// ---------- settings UI ----------
+document.querySelectorAll('.mode').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('.mode').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('set-face').hidden = mode !== 'face';
+  $('set-general').hidden = mode !== 'general';
+});
+$('f-zoom').oninput = () => $('f-zoom-o').textContent = $('f-zoom').value;
+$('f-bg').oninput = () => $('f-bg-o').textContent = $('f-bg').value;
+$('g-q').oninput = () => $('g-q-o').textContent = $('g-q').value;
+$('g-ctl').onchange = () => {
+  const kb = $('g-ctl').value === 'kb';
+  $('g-kb-wrap').hidden = !kb; $('g-q-wrap').hidden = kb;
+};
+
+function params() {
+  const p = new URLSearchParams({ mode });
+  if (mode === 'face') {
+    p.set('kb', $('f-kb').value); p.set('size', $('f-size').value);
+    p.set('zoom', $('f-zoom').value); p.set('smooth', $('f-smooth').value);
+    p.set('removeBg', $('f-removebg').checked ? '1' : '0');
+    p.set('bg', $('f-bg').value.slice(1));
+    p.set('sharpen', $('f-sharpen').checked ? '1' : '0');
+  } else {
+    p.set('maxSide', $('g-max').value);
+    if ($('g-ctl').value === 'kb') p.set('kb', $('g-kb').value);
+    else { p.set('kb', '0'); p.set('quality', $('g-q').value); }
+  }
+  return p;
+}
+
+// ---------- file intake ----------
+const drop = $('drop'), input = $('file');
+drop.onclick = () => input.click();
+drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } };
+input.onchange = () => { add([...input.files]); input.value = ''; };
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => add([...e.dataTransfer.files]));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+
+const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|tiff?|avif)$/i.test(f.name);
+
+function add(files) {
+  for (const file of files.filter(isImage)) {
+    const it = { id: ++uid, file, inUrl: URL.createObjectURL(file) };
+    it.el = document.createElement('div');
+    it.el.className = 'item';
+    $('list').appendChild(it.el);
+    items.push(it);
+    render(it);
+  }
+  refreshNames();
+  run();
+}
+
+// ---------- conversion queue ----------
+const pendingItems = () => items.filter(x => !x.out && !x.error);
+
+async function run(all = false) {
+  if (all) items.forEach(it => { if (it.outUrl) URL.revokeObjectURL(it.outUrl); it.out = it.outUrl = it.info = it.error = null; render(it); });
+  if (busy || !pendingItems().length) return;
+  busy = true; stopping = false;
+  job.start = Date.now(); job.base = items.length - pendingItems().length; job.times = [];
+  $('done-note').hidden = true;
+  document.body.classList.add('processing');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  update();
+  let it, cursor = 0;
+  while (!stopping) {
+    // items are processed in order; resume the scan where we left off
+    while (cursor < items.length && (items[cursor].out || items[cursor].error)) cursor++;
+    if (cursor >= items.length) { cursor = 0; if (!(it = items.find(x => !x.out && !x.error))) break; }
+    else it = items[cursor];
+    it.working = true; render(it);
+    $('st-file').textContent = it.file.name;
+    const t0 = Date.now();
+    controller = new AbortController();
+    try {
+      const res = await fetch('/api/convert?' + params(), { method: 'POST', body: it.file, signal: controller.signal });
+      if (!res.ok) throw new Error(await res.text() || ('Error ' + res.status));
+      it.out = await res.blob();
+      it.outUrl = URL.createObjectURL(it.out);
+      it.info = { q: res.headers.get('X-Quality'), face: res.headers.get('X-Face'),
+                  w: res.headers.get('X-Width'), h: res.headers.get('X-Height') };
+      job.times.push(Date.now() - t0);
+      $('st-in').src = it.inUrl; $('st-out').src = it.outUrl;
+    } catch (e) {
+      if (e.name === 'AbortError') { it.working = false; render(it); break; }   // stopped: stays pending
+      it.error = e.message === 'Failed to fetch' ? 'Converter is not running (start it with: npm start)' : e.message;
+    }
+    it.working = false;
+    if (items.includes(it)) { render(it); it.el.classList.add('fresh'); }
+    update();
+  }
+  controller = null;
+  const took = Date.now() - job.start, converted = items.length - pendingItems().length - job.base;
+  busy = false;
+  document.body.classList.remove('processing');
+  document.title = 'WebP Converter';
+  const left = pendingItems().length, failed = items.filter(i => i.error).length;
+  $('done-note').hidden = false;
+  $('done-note').style.color = left ? 'var(--text)' : '';
+  $('done-note').textContent = left
+    ? `■ Stopped. ${converted} converted, ${left} left.`
+    : `✓ Done. ${converted} converted in ${dur(took)}${failed ? ` (${failed} failed)` : ''}.`;
+  update();
+}
+
+$('stop').onclick = () => {
+  stopping = true;
+  $('stop').disabled = true; $('stop').textContent = 'Stopping…';
+  if (controller) controller.abort();
+};
+$('resume').onclick = () => run();
+
+const dur = (ms) => {
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+};
+
+// ---------- rendering ----------
+const fmt = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
+// ---------- naming (bulk rename steps + single-file overrides) ----------
+// Strip the extension, including stacked ones like "photo.jpg.webp".
+const baseOf = (name) => {
+  const b = name.replace(/(\.(jpe?g|png|webp|gif|tiff?|avif|heic|heif|bmp))+$/i, '');
+  return b !== name ? b : name.replace(/\.[^.]+$/, '');
+};
+// Drop characters not allowed in file names; trim spaces, dots and stray - _ at both ends.
+const cleanBase = (s) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/^[\s._-]+|[\s._-]+$/g, '');
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const SEP = { space: '\\s', dash_us: '\\-_', all: '\\s\\-_' };   // regex character-class contents
+// Squeeze runs of separators ("A - B" → "A-B", "A   B" → "A B") and trim them off both ends.
+const tidy = (s) => s.replace(/\s*([_-])[\s_-]*/g, '$1').replace(/\s+/g, ' ').replace(/^[\s_.-]+|[\s_.-]+$/g, '');
+const titleCase = (s) => s.toLowerCase().replace(/(^|[^\p{L}'])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+
+// Each step: label, its fields, and what it does to a name.
+// Field: k = key, t = text | number | select | check, d = default, o = options, ph = placeholder, show = when visible.
+const RULES = {
+  removeAfter: {
+    label: 'Remove everything after',
+    fields: [{ k: 'ch', t: 'text', d: '-', ph: 'e.g. -', cls: 'short' }, { k: 'which', t: 'select', d: 'first', o: [['first', 'first match'], ['last', 'last match']] }, { k: 'keep', t: 'check', l: 'keep the character' }],
+    run: (s, p) => { if (!p.ch) return s; const i = p.which === 'last' ? s.lastIndexOf(p.ch) : s.indexOf(p.ch); return i < 0 ? s : s.slice(0, p.keep ? i + p.ch.length : i); },
+  },
+  removeBefore: {
+    label: 'Remove everything before',
+    fields: [{ k: 'ch', t: 'text', d: '-', ph: 'e.g. -', cls: 'short' }, { k: 'which', t: 'select', d: 'first', o: [['first', 'first match'], ['last', 'last match']] }, { k: 'keep', t: 'check', l: 'keep the character' }],
+    run: (s, p) => { if (!p.ch) return s; const i = p.which === 'last' ? s.lastIndexOf(p.ch) : s.indexOf(p.ch); return i < 0 ? s : s.slice(p.keep ? i : i + p.ch.length); },
+  },
+  keep: {
+    label: 'Keep only',
+    fields: [{ k: 'what', t: 'select', d: 'num', o: [['num', 'the first number'], ['lastnum', 'the last number'], ['letters', 'letters and spaces'], ['firstN', 'the first N characters'], ['lastN', 'the last N characters']] },
+             { k: 'n', t: 'number', d: 6, min: 1, show: (p) => p.what === 'firstN' || p.what === 'lastN' }],
+    run: (s, p) => {
+      if (p.what === 'num') { const m = s.match(/\d+/); return m ? m[0] : s; }
+      if (p.what === 'lastnum') { const m = s.match(/\d+(?!.*\d)/); return m ? m[0] : s; }
+      if (p.what === 'letters') return s.replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      const n = Math.max(1, p.n | 0); return p.what === 'firstN' ? s.slice(0, n) : s.slice(-n);
+    },
+  },
+  removeN: {
+    label: 'Remove characters',
+    fields: [{ k: 'n', t: 'number', d: 1, min: 1 }, { k: 'from', t: 'select', d: 'start', o: [['start', 'from the start'], ['end', 'from the end']] }],
+    run: (s, p) => { const n = Math.max(0, p.n | 0); return p.from === 'end' ? s.slice(0, Math.max(0, s.length - n)) : s.slice(n); },
+  },
+  removeType: {
+    label: 'Remove all',
+    fields: [{ k: 'what', t: 'select', d: 'digits', o: [['digits', 'digits (0-9)'], ['letters', 'letters'], ['spaces', 'spaces'], ['symbols', 'symbols (- _ . , & etc.)'], ['brackets', 'text in brackets ( ) [ ] { }']] }],
+    run: (s, p) => ({
+      digits: () => s.replace(/\d/g, ''), letters: () => s.replace(/\p{L}/gu, ''), spaces: () => s.replace(/\s/g, ''),
+      symbols: () => s.replace(/[^\p{L}\p{N}\s]/gu, ''), brackets: () => s.replace(/\s*(\([^)]*\)|\[[^\]]*\]|\{[^}]*\})\s*/g, ' ').trim(),
+    }[p.what] || (() => s))(),
+  },
+  replace: {
+    label: 'Find & replace',
+    fields: [{ k: 'find', t: 'text', d: '', ph: 'find' }, { k: 'repl', t: 'text', d: '', ph: 'replace with (empty = delete)' },
+             { k: 'regex', t: 'check', l: 'regex' }, { k: 'icase', t: 'check', l: 'ignore case', d: true }],
+    run: (s, p, ctx) => {
+      if (!p.find) return s;
+      try { return s.replace(new RegExp(p.regex ? p.find : reEsc(p.find), 'g' + (p.icase ? 'i' : '')), p.repl); }
+      catch (e) { ctx.error = 'Step ' + (ctx.step + 1) + ': invalid regex (' + e.message.replace(/^Invalid regular expression: /, '') + ')'; return s; }
+    },
+  },
+  separators: {
+    label: 'Change separators',
+    fields: [{ k: 'from', t: 'select', d: 'all', o: [['space', 'spaces'], ['dash_us', '- and _'], ['all', 'spaces, - and _']] }, { k: 'txt', t: 'label', l: 'to' },
+             { k: 'to', t: 'select', d: '_', o: [['_', '_ (underscore)'], ['-', '- (dash)'], [' ', 'a space'], ['', 'nothing']] }],
+    run: (s, p) => s.replace(new RegExp('[' + (SEP[p.from] || '\\s') + ']+', 'g'), p.to),
+  },
+  case: {
+    label: 'Change case',
+    fields: [{ k: 'to', t: 'select', d: 'upper', o: [['upper', 'UPPERCASE'], ['lower', 'lowercase'], ['title', 'Title Case'], ['sentence', 'Sentence case']] }],
+    run: (s, p) => p.to === 'upper' ? s.toUpperCase() : p.to === 'lower' ? s.toLowerCase() : p.to === 'title' ? titleCase(s)
+      : s.toLowerCase().replace(/\p{L}/u, (c) => c.toUpperCase()),
+  },
+  add: {
+    label: 'Add text',
+    fields: [{ k: 'text', t: 'text', d: '', ph: 'text, e.g. CSE_' }, { k: 'at', t: 'select', d: 'start', o: [['start', 'at the start'], ['end', 'at the end']] }],
+    run: (s, p) => p.at === 'end' ? s + p.text : p.text + s,
+  },
+  format: {
+    label: 'Format (template)',
+    fields: [{ k: 'tpl', t: 'text', d: '{num}_{text}', ph: '{num}_{text}', tokens: true },
+             { k: 'txt', t: 'label', l: '{n} from' }, { k: 'start', t: 'number', d: 1, min: 0 }, { k: 'txt2', t: 'label', l: 'digits' }, { k: 'pad', t: 'number', d: 3, min: 1, max: 8 }],
+    run: (s, p, ctx) => (p.tpl || '{name}').replace(/\{(name|orig|n|date|num|text)\}/gi, (_, t) => {
+      t = t.toLowerCase();
+      if (t === 'name') return s;
+      if (t === 'orig') return ctx.orig;
+      if (t === 'date') return ctx.date;
+      if (t === 'num') { const m = s.match(/\d+/); return m ? m[0] : ''; }
+      if (t === 'text') return tidy(s.replace(/\d+/g, ' ').replace(/\s+/g, ' '));
+      return String((p.start | 0) + ctx.i).padStart(Math.min(8, Math.max(1, p.pad | 0)), '0');
+    }),
+  },
+  tidy: {
+    label: 'Tidy up',
+    fields: [{ k: 'txt', t: 'label', l: 'trims spaces, - _ . at both ends and squeezes repeats' }],
+    run: (s) => tidy(s),
+  },
+};
+const TOKENS = [['{name}', 'The name so far'], ['{orig}', 'Original name, untouched'], ['{num}', 'First number in the name'],
+                ['{text}', 'The name without numbers'], ['{n}', 'Running number (1, 2, 3…)'], ['{date}', "Today's date"]];
+const PRESETS = {
+  rollOnly: [{ type: 'keep', what: 'num' }],
+  nameOnly: [{ type: 'removeType', what: 'digits' }, { type: 'separators', from: 'all', to: ' ' }, { type: 'tidy' }, { type: 'case', to: 'title' }],
+  rollName: [{ type: 'format', tpl: '{num}_{text}' }, { type: 'separators', from: 'all', to: '_' }, { type: 'case', to: 'upper' }],
+  clean: [{ type: 'separators', from: 'all', to: '_' }, { type: 'tidy' }],
+  numbered: [{ type: 'format', tpl: '{n}_{name}' }],
+};
+const newRule = (type, over = {}) => {
+  const r = { type };
+  for (const f of RULES[type].fields) if (f.t !== 'label') r[f.k] = f.d ?? (f.t === 'check' ? false : '');
+  return Object.assign(r, over);
+};
+
+// draft = what's being edited (preview only); applied = what cards and downloads use.
+const RN_KEY = 'webp-rename-steps';
+let applied = (() => { try { return (JSON.parse(localStorage.getItem(RN_KEY)) || []).filter(r => RULES[r?.type]); } catch { return []; } })();
+let draft = structuredClone(applied);
+const pendingRename = () => JSON.stringify(draft) !== JSON.stringify(applied);
+
+// Base name (no extension) for one file; i = its position in the list.
+function ruleBase(it, i, rules, ctx = {}) {
+  const orig = baseOf(it.file.name);
+  let s = orig;
+  rules.forEach((r, step) => { s = RULES[r.type].run(s, r, Object.assign(ctx, { i, orig, date: today(), step })); });
+  return cleanBase(s) || orig;
+}
+
+// Final unique names ("x.webp", "x (1).webp", …) for a rule list.
+function namesFor(rules) {
+  const used = new Map(), ctx = {}, out = [];
+  let dupes = 0;
+  items.forEach((it, i) => {
+    const base = it.custom || ruleBase(it, i, rules, ctx);
+    let n = base + '.webp', key = n.toLowerCase(), dup = false;
+    if (used.has(key)) {
+      dup = true; dupes++;
+      let k = 1; while (used.has(`${base} (${k}).webp`.toLowerCase())) k++;
+      n = `${base} (${k}).webp`; key = n.toLowerCase();
+    }
+    used.set(key, 1);
+    out.push({ n, dup });
+  });
+  return { out, dupes, error: ctx.error || '' };
+}
+function computeNames() {
+  const r = namesFor(applied);
+  items.forEach((it, i) => it.outName = r.out[i].n);
+  return r;
+}
+const outName = (it) => it.outName || baseOf(it.file.name) + '.webp';
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function render(it) {
+  const right = it.outUrl
+    ? `<img src="${it.outUrl}" alt="Converted"><span class="tag">WebP</span>`
+    : it.error ? `<span class="wait err">Failed</span>`
+    : it.working ? `<div class="spin"></div>` : `<span class="wait">Waiting…</span>`;
+  let stats = fmt(it.file.size);
+  if (it.out) {
+    const saved = Math.max(0, 100 - it.out.size / it.file.size * 100);
+    stats = `${fmt(it.file.size)} → <b>${fmt(it.out.size)}</b> · <span class="save" title="${saved.toFixed(0)}% smaller">−${saved.toFixed(0)}%</span>`
+      + `<br>${it.info.w}×${it.info.h} · quality ${it.info.q}`
+      + (it.info.face === 'no' ? ' · <span class="warn">no face found, centre crop used</span>' : '');
+  } else if (it.error) stats += ` · <span class="err">${esc(it.error)}</span>`;
+  it.el.innerHTML = `
+    <div class="pics">
+      <div class="pic"><img src="${it.inUrl}" alt="Original" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'wait',textContent:'No preview'}))"><span class="tag">Original</span></div>
+      <div class="pic">${right}</div>
+    </div>
+    <div class="meta">
+      <div style="min-width:0;flex:1"><div class="nm"></div><div class="stats">${stats}</div></div>
+      ${it.outUrl ? `<a class="dl" href="${it.outUrl}">Download</a>` : ''}
+    </div>`;
+  it.el.querySelectorAll('.pic img').forEach(img => img.onclick = () => openZoom(it));
+  renderName(it);
+}
+
+// Name block on a card: output name (click to edit) + original name if different.
+function renderName(it) {
+  const box = it.el.querySelector('.nm'); if (!box) return;
+  const n = outName(it), renamed = n !== it.file.name && baseOf(n) !== baseOf(it.file.name);
+  box.innerHTML = `<div class="name editable" title="Click to rename this file">${esc(n)}${it.custom ? '<span class="custom-tag">(custom)</span>' : ''}<span class="pen">✎</span></div>`
+    + (renamed ? `<div class="was" title="${esc(it.file.name)}">was ${esc(it.file.name)}</div>` : '');
+  box.firstElementChild.onclick = () => editName(it);
+  const dl = it.el.querySelector('a.dl'); if (dl) dl.download = n;
+}
+
+function editName(it) {
+  if (busy) return;
+  const box = it.el.querySelector('.nm');
+  const inp = Object.assign(document.createElement('input'), { className: 'name-edit', value: baseOf(outName(it)), spellcheck: false });
+  inp.setAttribute('aria-label', 'New name for ' + it.file.name);
+  box.replaceChildren(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true;
+    if (save) {
+      const v = cleanBase(inp.value.replace(/\.webp$/i, ''));
+      const fromRules = ruleBase(it, items.indexOf(it), applied);
+      it.custom = v && v !== fromRules ? v : null;   // empty or same as the steps → follow the steps again
+    }
+    refreshNames();
+  };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+}
+
+// ----- step editor -----
+function fieldHtml(f, r, i) {
+  if (f.show && !f.show(r)) return '';
+  const a = `data-i="${i}" data-k="${f.k}"`;
+  if (f.t === 'label') return `<span class="txt">${esc(f.l)}</span>`;
+  if (f.t === 'check') return `<label><input type="checkbox" ${a} ${r[f.k] ? 'checked' : ''}> ${esc(f.l)}</label>`;
+  if (f.t === 'select') return `<select ${a}>${f.o.map(([v, l]) => `<option value="${esc(v)}" ${String(r[f.k]) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  if (f.t === 'number') return `<input type="number" ${a} value="${esc(String(r[f.k]))}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}>`;
+  return `<input type="text" ${a} class="${f.cls || ''}" value="${esc(String(r[f.k] ?? ''))}" placeholder="${esc(f.ph || '')}" spellcheck="false" autocomplete="off">`
+    + (f.tokens ? `<span class="tokens">${TOKENS.map(([t, d]) => `<button type="button" data-i="${i}" data-k="${f.k}" data-tok="${t}" title="${esc(d)}">${t}</button>`).join('')}</span>` : '');
+}
+
+function renderRules() {
+  const box = $('rules');
+  if (!draft.length) { box.innerHTML = '<div class="rules-empty">No steps yet. Names stay as they are. Pick a preset above, or add a step.</div>'; return; }
+  const opts = Object.entries(RULES).map(([k, d]) => `<option value="${k}">${esc(d.label)}</option>`).join('');
+  box.innerHTML = draft.map((r, i) => `
+    <div class="rule">
+      <span class="no">${i + 1}</span>
+      <select class="type" data-i="${i}" aria-label="Step ${i + 1} type">${opts.replace(`value="${r.type}"`, `value="${r.type}" selected`)}</select>
+      <span class="params">${RULES[r.type].fields.map(f => fieldHtml(f, r, i)).join('')}</span>
+      <span class="acts">
+        <button type="button" data-act="up" data-i="${i}" title="Move up" ${i ? '' : 'disabled'}>↑</button>
+        <button type="button" data-act="down" data-i="${i}" title="Move down" ${i < draft.length - 1 ? '' : 'disabled'}>↓</button>
+        <button type="button" data-act="del" data-i="${i}" class="del" title="Remove step">✕</button>
+      </span>
+    </div>`).join('');
+}
+
+let rnTimer;
+const previewSoon = () => { clearTimeout(rnTimer); rnTimer = setTimeout(refreshPreview, 120); };
+$('rules').addEventListener('input', (e) => {
+  const t = e.target, i = +t.dataset.i, k = t.dataset.k;
+  if (t.classList.contains('type')) { draft[i] = newRule(t.value); renderRules(); refreshPreview(); return; }
+  if (k == null || !draft[i]) return;
+  draft[i][k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? '' : +t.value) : t.value;
+  const f = RULES[draft[i].type].fields;
+  if (t.tagName === 'SELECT' && f.some(x => x.show)) renderRules();   // some fields depend on this choice
+  previewSoon();
+});
+$('rules').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i;
+  if (b.dataset.tok) {
+    const inp = $('rules').querySelector(`input[data-i="${i}"][data-k="${b.dataset.k}"]`);
+    const a = inp.selectionStart ?? inp.value.length, z = inp.selectionEnd ?? a;
+    inp.value = inp.value.slice(0, a) + b.dataset.tok + inp.value.slice(z);
+    draft[i][b.dataset.k] = inp.value;
+    inp.focus(); inp.setSelectionRange(a + b.dataset.tok.length, a + b.dataset.tok.length);
+    refreshPreview(); return;
+  }
+  if (b.dataset.act === 'del') draft.splice(i, 1);
+  else if (b.dataset.act === 'up' && i > 0) [draft[i - 1], draft[i]] = [draft[i], draft[i - 1]];
+  else if (b.dataset.act === 'down' && i < draft.length - 1) [draft[i + 1], draft[i]] = [draft[i], draft[i + 1]];
+  else return;
+  renderRules(); refreshPreview();
+});
+$('rn-add').onclick = () => { draft.push(newRule('removeAfter')); renderRules(); refreshPreview(); $('rules').lastElementChild.querySelector('select.type').focus(); };
+$('rn-preset').onchange = () => {
+  const p = PRESETS[$('rn-preset').value]; $('rn-preset').value = '';
+  if (!p) return;
+  draft = p.map(({ type, ...o }) => newRule(type, o)); renderRules(); refreshPreview();
+};
+$('rn-reset').onclick = () => { draft = []; renderRules(); refreshPreview(); };
+$('rn-discard').onclick = () => { draft = structuredClone(applied); renderRules(); refreshPreview(); };
+$('rn-apply').onclick = () => {
+  applied = structuredClone(draft);
+  try { localStorage.setItem(RN_KEY, JSON.stringify(applied)); } catch {}
+  refreshNames();
+  const m = $('rn-msg'); m.className = 'msg ok'; m.textContent = `✓ Names applied to ${items.length} file${items.length === 1 ? '' : 's'}. Downloads and the zip use them now.`;
+};
+$('rn-only').onchange = () => refreshPreview();
+$('rn-clear-custom').onclick = () => { items.forEach(it => it.custom = null); refreshNames(); };
+
+// Preview of the draft steps (doesn't change cards until "Apply names").
+function refreshPreview() {
+  const { out, dupes, error } = namesFor(draft);
+  const only = $('rn-only').checked, LIMIT = 400;
+  let shown = 0, html = '', changed = 0;
+  items.forEach((it, i) => {
+    const n = out[i].n, chg = n !== it.file.name && baseOf(n) !== baseOf(it.file.name);
+    if (chg) changed++;
+    if ((only && !chg) || shown >= LIMIT) return;
+    shown++;
+    html += `<div class="ln${chg ? ' chg' : ''}${out[i].dup ? ' dup' : ''}"><span class="old" title="${esc(it.file.name)}">${esc(it.file.name)}</span><span class="arrow">→</span><span class="new" title="${esc(n)}">${esc(n)}</span></div>`;
+  });
+  const hidden = (only ? changed : items.length) - shown;
+  $('rn-rows').innerHTML = (html || `<div class="more">${items.length ? 'No names change with these steps.' : 'Add images to see a preview.'}</div>`)
+    + (hidden > 0 ? `<div class="more">…and ${hidden} more</div>` : '');
+  $('rn-count').textContent = `Preview: ${changed} of ${items.length} names change`;
+  const pend = pendingRename();
+  $('rn-apply').disabled = !pend || !!error;
+  $('rn-apply').textContent = pend ? `Apply names to ${items.length} files` : 'Applied ✓';
+  $('rn-discard').hidden = !pend;
+  const m = $('rn-msg');
+  m.className = 'msg' + (error || dupes ? ' warn' : '');
+  m.textContent = error ? error
+    : (dupes ? `⚠ ${dupes} name${dupes > 1 ? 's' : ''} would clash, so " (1)", " (2)"… is added to keep them apart. ` : '')
+      + (pend ? 'Preview only. Click "Apply names" to use these names.' : dupes ? '' : 'These names are in use.');
+  const customs = items.filter(it => it.custom).length;
+  $('rn-clear-custom').hidden = !customs;
+  const hint = $('rn-hint');
+  hint.className = 'hint' + (pend ? ' pending' : '');
+  const appliedChanged = items.filter(it => it.outName && baseOf(it.outName) !== baseOf(it.file.name)).length;
+  hint.textContent = pend ? 'Changes not applied yet'
+    : appliedChanged ? `${appliedChanged} file${appliedChanged > 1 ? 's' : ''} renamed` : 'Rename every output file at once';
+}
+
+// Recompute the names in use; update cards and preview.
+function refreshNames() {
+  computeNames();
+  items.forEach(renderName);
+  refreshPreview();
+}
+renderRules();
+
+function update() {
+  const done = items.filter(i => i.out), failed = items.filter(i => i.error).length;
+  const before = done.reduce((s, i) => s + i.file.size, 0), after = done.reduce((s, i) => s + i.out.size, 0);
+  $('bar').hidden = !items.length;
+  $('summary').innerHTML = items.length
+    ? `<strong>${done.length}/${items.length}</strong> converted` + (failed ? ` · ${failed} failed` : '')
+      + (done.length ? ` · ${fmt(before)} → <strong>${fmt(after)}</strong> (${(100 - after / before * 100).toFixed(0)}% smaller)` : '')
+    : '';
+  $('zip').disabled = busy || !done.length;
+  $('redo').disabled = busy || !items.length;
+  const pending = items.filter(i => !i.out && !i.error).length;
+  document.body.classList.toggle('has-items', items.length > 0);
+  $('rename').hidden = !items.length;
+  $('drop-title').textContent = items.length ? '+ Add more images (drop or click)' : 'Drop images here, or click to choose';
+  $('resume').hidden = busy || !pending;
+  $('resume').textContent = `Continue converting (${pending} left)`;
+  if (!busy) { $('stop').disabled = false; $('stop').textContent = '■ Stop'; return; }
+
+  // live status panel
+  const finished = items.length - pending, pct = items.length ? finished / items.length * 100 : 0;
+  $('st-done').textContent = finished;
+  $('st-total').textContent = items.length;
+  $('st-pct').textContent = Math.floor(pct) + '%';
+  $('st-bar').style.width = pct + '%';
+  document.title = `[${Math.floor(pct)}%] WebP Converter`;
+  const recent = job.times.slice(-20);
+  if (recent.length) {
+    const avg = recent.reduce((s, t) => s + t, 0) / recent.length;
+    $('st-speed').textContent = (1000 / avg).toFixed(1) + ' img/s';
+    $('st-eta').textContent = pending ? '~' + dur(avg * pending) : 'finishing…';
+  }
+  $('st-saved').textContent = done.length ? `${fmt(before - after)} (${(100 - after / before * 100).toFixed(0)}%)` : '–';
+  const noFace = done.filter(i => i.info.face === 'no').length;
+  $('st-issues').textContent = failed + noFace
+    ? [failed && `${failed} failed`, noFace && `${noFace} no face`].filter(Boolean).join(', ') : '0';
+}
+
+$('redo').onclick = () => run(true);
+$('clear').onclick = () => {
+  items.forEach(i => { URL.revokeObjectURL(i.inUrl); if (i.outUrl) URL.revokeObjectURL(i.outUrl); });
+  items.length = 0; $('list').innerHTML = ''; update(); refreshNames();
+};
+
+// ---------- compare view ----------
+function openZoom(it) {
+  $('z-a').src = it.inUrl; $('z-a-c').textContent = `Original · ${fmt(it.file.size)}`;
+  $('z-b').src = it.outUrl || ''; $('z-b').parentElement.hidden = !it.outUrl;
+  if (it.out) $('z-b-c').textContent = `WebP · ${fmt(it.out.size)}`;
+  $('zoom').classList.add('on');
+}
+$('zoom').onclick = () => $('zoom').classList.remove('on');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('zoom').classList.remove('on'); });
+
+// ---------- zip (store-only, built in the browser) ----------
+const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (u8) => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+
+async function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  for (const { name, blob } of files) {
+    const data = new Uint8Array(await blob.arrayBuffer()), nm = enc.encode(name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true);
+    c.setUint32(42, offset, true);
+    parts.push(h, nm, data); central.push(c, nm);
+    offset += 30 + nm.length + data.length;
+  }
+  const size = central.reduce((s, p) => s + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, e], { type: 'application/zip' });
+}
+
+// Zip name: required; strip characters that are not allowed in file names.
+const cleanZipName = (v) => v.trim().replace(/\.zip$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/^\.+/, '').trim();
+$('zipname').oninput = () => { $('zipname-wrap').classList.remove('invalid'); $('ziperr').hidden = true; };
+$('zipname').onkeydown = (e) => { if (e.key === 'Enter' && !$('zip').disabled) $('zip').click(); };
+
+$('zip').onclick = async () => {
+  const zipName = cleanZipName($('zipname').value);
+  if (!zipName) {
+    $('zipname-wrap').classList.add('invalid'); $('ziperr').hidden = false; $('zipname').focus();
+    return;
+  }
+  if (pendingRename()) {
+    if (confirm('You changed the rename steps but have not applied them.\n\nOK = apply the new names, then download\nCancel = download with the current names')) $('rn-apply').click();
+  }
+  computeNames();
+  const files = items.filter(i => i.out).map(i => ({ name: outName(i), blob: i.out }));
+  const btn = $('zip'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = `Preparing ${files.length} files…`;
+  try {
+    const blob = await makeZip(files);
+    // Hand the zip to the local server and download it from there as a normal
+    // file. Safari breaks on in-page (blob:) downloads of large files
+    // ("WebKitBlobResource error 1" / "Unknown.zip"); a plain HTTP download is reliable.
+    btn.textContent = 'Starting download…';
+    const res = await fetch('/api/zip?name=' + encodeURIComponent(zipName), { method: 'POST', body: blob });
+    if (!res.ok) throw new Error(await res.text() || ('Error ' + res.status));
+    const { url } = await res.json();
+    const a = Object.assign(document.createElement('a'), { href: url, download: zipName + '.zip' });
+    a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) {
+    alert('Could not create the zip: ' + (e.message === 'Failed to fetch' ? 'the converter is not running (start it with: npm start)' : e.message));
+  } finally {
+    btn.textContent = label; update();
+  }
+};
+</script>
+</body>
+</html>

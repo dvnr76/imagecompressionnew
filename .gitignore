@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+
+# Student photos and converted outputs: never commit
+23Allphotosnew/
+23Allphotosnew_output/
+originaloutput/
+*.jpg
+*.jpeg
+*.JPG
+*.webp
